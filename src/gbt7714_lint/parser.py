@@ -8,6 +8,7 @@ usually numbered ``[1]`` / ``1.`` / ``1、``.
 from __future__ import annotations
 
 import re
+from functools import lru_cache
 from typing import Optional
 
 from .models import Entry
@@ -79,6 +80,13 @@ VALID_CARRIERS = {
 }
 
 
+def _needs_url_mask(body: str) -> bool:
+    """Cheap reject: skip allocation when the entry cannot contain a URL/DOI."""
+    lowered = body.lower()
+    return "http" in lowered or "www." in lowered or "doi" in lowered
+
+
+@lru_cache(maxsize=2048)
 def mask_protected(body: str) -> str:
     """Return ``body`` with URL and DOI spans blanked to :data:`MASK_CHAR`.
 
@@ -88,6 +96,8 @@ def mask_protected(body: str) -> str:
     character inside a URL is a bibliographic separator.
     """
     if not body:
+        return body
+    if not _needs_url_mask(body):
         return body
     chars = list(body)
     for regex in (URL_RE, DOI_RE):
@@ -106,7 +116,11 @@ def parse_bibliography(text: str) -> list[Entry]:
     ``--fix`` can echo them back untouched instead of dropping them.
     """
     lines = text.splitlines()
-    has_labels = any(_LABEL_RE.match(ln) for ln in lines if ln.strip())
+    has_labels = False
+    for ln in lines:
+        if ln.strip() and _LABEL_RE.match(ln):
+            has_labels = True
+            break
 
     entries: list[Entry] = []
     pending_blanks = 0
@@ -164,10 +178,7 @@ def parse_bibliography(text: str) -> list[Entry]:
 
 def find_type_marker(body: str) -> Optional[re.Match]:
     """Return the first document-type marker outside URLs, if any."""
-    masked = mask_protected(body)
-    for m in TYPE_RE.finditer(masked):
-        return m
-    return None
+    return TYPE_RE.search(mask_protected(body))
 
 
 _TERMINATORS = ".。．"
@@ -217,11 +228,16 @@ def authors_segment(body: str) -> str:
     return seg
 
 
+authors_segment = lru_cache(maxsize=2048)(authors_segment)
+
+
+_AUTHOR_SPLIT_RE = re.compile(r"[,，;；、]")
+
+
 def split_authors(segment: str) -> list[str]:
     """Split an author segment into individual names.
 
     The ideographic comma is included because Chinese authors habitually
     write "张三、李四" even though the standard prescribes a comma.
     """
-    parts = re.split(r"[,，;；、]", segment)
-    return [p.strip() for p in parts if p.strip()]
+    return [p.strip() for p in _AUTHOR_SPLIT_RE.split(segment) if p.strip()]
