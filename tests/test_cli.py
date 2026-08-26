@@ -98,6 +98,25 @@ def test_cli_empty_clipboard(monkeypatch, capsys):
     assert "空" in err
 
 
+def test_read_clipboard_tries_wayland_tools(monkeypatch):
+    import subprocess
+
+    from gbt7714_lint.cli import _read_clipboard
+
+    calls: list[list[str]] = []
+
+    def fake_run(command, **kwargs):
+        calls.append(list(command))
+        if command[0] == "wl-paste":
+            return subprocess.CompletedProcess(command, 0, stdout=b"[1] ok\n", stderr=b"")
+        raise OSError("missing")
+
+    monkeypatch.setattr("gbt7714_lint.cli.sys.platform", "linux")
+    monkeypatch.setattr("gbt7714_lint.cli.subprocess.run", fake_run)
+    assert _read_clipboard() == "[1] ok\n"
+    assert ["wl-paste"] in calls
+
+
 def test_cli_fix_writes_output(tmp_path, capsys):
     src = tmp_path / "refs.txt"
     src.write_text(SAMPLE, encoding="utf-8")
