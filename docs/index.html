@@ -83,6 +83,10 @@
   button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
   button.primary:hover:not(:disabled) { background: #1e40af; color: #fff; }
   button:disabled { opacity: .45; cursor: not-allowed; }
+  button:focus-visible, textarea:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
   .status { margin-top: 12px; font-size: 13px; color: var(--muted); }
   .status.ready { color: var(--ok); }
   .status.error { color: var(--error); }
@@ -148,26 +152,26 @@
 
   <div class="grid">
     <div class="card">
-      <h2>参考文献列表（每行一条，支持 [1] 编号）</h2>
-      <textarea id="input" spellcheck="false"></textarea>
+      <h2 id="inputHeading">参考文献列表（每行一条，支持 [1] 编号）</h2>
+      <textarea id="input" spellcheck="false" aria-labelledby="inputHeading"></textarea>
       <div class="btns">
-        <button id="btnLint" class="primary" disabled>检查格式</button>
-        <button id="btnFix" disabled>一键修复</button>
-        <button id="btnSample">载入示例</button>
-        <button id="btnClear">清空</button>
+        <button type="button" id="btnLint" class="primary" disabled>检查格式</button>
+        <button type="button" id="btnFix" disabled>一键修复</button>
+        <button type="button" id="btnSample">载入示例</button>
+        <button type="button" id="btnClear">清空</button>
       </div>
-      <div id="status" class="status">正在加载 Python 运行时（约 10 MB，首次打开需数十秒）…</div>
+      <div id="status" class="status" role="status" aria-live="polite">正在加载 Python 运行时（约 10 MB，首次打开需数十秒）…</div>
     </div>
 
     <div class="card">
-      <h2>检查结果</h2>
+      <h2 id="resultHeading">检查结果</h2>
       <div id="summary" class="summary"></div>
-      <div id="issues"><div class="placeholder">点击「检查格式」开始。检查在你的浏览器里完成，适合直接粘贴学位论文的参考文献表。</div></div>
+      <div id="issues" aria-labelledby="resultHeading" aria-live="polite"><div class="placeholder">点击「检查格式」开始。检查在你的浏览器里完成，适合直接粘贴学位论文的参考文献表。</div></div>
       <div id="fixedWrap">
-        <h3>修复结果（可直接粘贴回文档）</h3>
-        <textarea id="fixedOut" readonly spellcheck="false"></textarea>
+        <h3 id="fixedHeading">修复结果（可直接粘贴回文档）</h3>
+        <textarea id="fixedOut" readonly spellcheck="false" aria-labelledby="fixedHeading"></textarea>
         <div class="btns">
-          <button id="btnCopy">复制修复结果</button>
+          <button type="button" id="btnCopy">复制修复结果</button>
         </div>
       </div>
     </div>
