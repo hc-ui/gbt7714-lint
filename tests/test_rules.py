@@ -10,7 +10,6 @@ from gbt7714_lint.rules import (
     check_fullwidth_punct,
     check_ideographic_comma,
     check_missing_type,
-    check_numbering,
     check_space_before_type,
     check_surname_case,
     check_trailing_period,

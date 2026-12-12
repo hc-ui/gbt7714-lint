@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0 - 2026-12-13
+
+- 并入 zh-cite-check（正文引用序号与参考文献表对照检查）：安装后多一个 `zh-cite-check` 命令，原仓库停止维护
+- 示例移到 `examples/cite/`，测试并入本仓库
+- 清理测试里的未用导入
+
 ## 0.3.3 - 2026-08-26
 
 - 性能：对无 URL/DOI 的条目跳过掩码分配；`mask_protected` / `authors_segment` 按正文缓存，避免每条规则重复扫描

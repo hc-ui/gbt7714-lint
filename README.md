@@ -33,7 +33,7 @@ GB/T 7714—2025 已于 2026 年 7 月 1 日实施，高校学位论文和期刊
 pip install git+https://github.com/hc-ui/gbt7714-lint.git
 ```
 
-无第三方依赖，Python 3.9+。尚未上 PyPI，请从 Git 安装。同系列还有正文序号检查：[zh-cite-check](https://github.com/hc-ui/zh-cite-check)。
+无第三方依赖，Python 3.9+。尚未上 PyPI，请从 Git 安装。装好后有两个命令：`gbt7714-lint` 查每条文献怎么写，`zh-cite-check` 查正文序号和文献表对不对得上。
 
 ## 使用
 
@@ -87,6 +87,20 @@ for issue in lint_text(text).issues:
 fixed, remaining = fix_text(text)
 ```
 
+## 正文序号检查：zh-cite-check
+
+`gbt7714-lint` 管「这一条怎么著录」，`zh-cite-check` 管「正文和文献表是不是同一套编号」。交论文前两条一起跑。
+
+```bash
+zh-cite-check thesis.md          # Markdown / 纯文本论文
+zh-cite-check --clip             # 从 Word 复制后直接检查
+zh-cite-check thesis.md --json   # 机器可读输出
+```
+
+它会找出：正文引用了表里没有的序号、表里有但正文从没引用的条目、表内跳号或重号、正文首次出现的序号不是按 1、2、3 递增。支持 `[1]`、`[1,2,5]`、`[1-3]`、`【1】` 写法。有错误时退出码为 1。示例见 [examples/cite/](examples/cite/)。
+
+（这个工具原来是独立仓库 zh-cite-check，0.4.0 起并入本仓库。）
+
 ## 规则一览
 
 | 规则 | 级别 | 说明 | 自动修复 |
@@ -137,11 +151,8 @@ fixed, remaining = fix_text(text)
 
 ## 姊妹项目
 
-- [zh-cite-check](https://github.com/hc-ui/zh-cite-check) — 正文引用序号与参考文献表是否一一对应
 - [docx-reply](https://github.com/hc-ui/docx-reply) — Word 批注与修订导出成修改对照表
-- [zotlocal](https://github.com/hc-ui/zotlocal) — 读本机 Zotero，不用 Web API key
 - [kebiao2ics](https://github.com/hc-ui/kebiao2ics) — 大学课表转手机日历 .ics
-- [luanma](https://github.com/hc-ui/luanma) — 解压后文件名乱码自动修复
 
 ## 贡献
 
