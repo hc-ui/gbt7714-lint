@@ -294,7 +294,7 @@ function renderIssues(data, container) {
       diff = `<div class="diff"><span class="b">${esc(i.before)}</span> → <span class="a">${esc(i.after) || "（删除）"}</span></div>`;
     }
     return `<div class="issue ${sev}">
-      <span class="meta">[${esc(i.entry)}]</span><span class="rule">${esc(i.rule)}</span>${sevText}：${esc(i.message)}${i.fixable ? '<span class="fixtag">可自动修复</span>' : ""}${diff}
+      <span class="meta">${esc(i.entry)}</span><span class="rule">${esc(i.rule)}</span>${sevText}：${esc(i.message)}${i.fixable ? '<span class="fixtag">可自动修复</span>' : ""}${diff}
     </div>`;
   }).join("");
 }
