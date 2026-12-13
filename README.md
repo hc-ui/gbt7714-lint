@@ -3,15 +3,23 @@
 [![CI](https://github.com/hc-ui/gbt7714-lint/actions/workflows/ci.yml/badge.svg)](https://github.com/hc-ui/gbt7714-lint/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-Word 里抄出来的参考文献，对照 **GB/T 7714—2025** 逐条检查，能修的一键修。
+导入 Word 论文，按 **GB/T 7714—2025** 逐条检查参考文献，也能核对正文引用和文末编号。
 
-**不是** BibTeX 宏包，也不是 Zotero 插件。你从 Word / WPS 粘出来的那段纯文本，就能用。
+支持 `.docx`、纯文本和 Markdown，也可直接粘贴 Word / WPS 的内容。修复结果可以复制或下载为纯文本。
 
 **[打开浏览器试用 →](https://hc-ui.github.io/gbt7714-lint/)**　免安装，数据不出本机。国标已于 **2026-07-01** 实施。
 
 ![在线 Demo：左边粘参考文献，右边逐条标出 2025 版问题和修复对照](assets/demo-screenshot.png)
 
-English: a zero-dependency linter/auto-fixer for **plain-text** GB/T 7714—2025 bibliographies. [Try it in the browser](https://hc-ui.github.io/gbt7714-lint/).
+English: check numeric citations and GB/T 7714—2025 bibliographies in DOCX or plain text, and export corrected text. [Try it in the browser](https://hc-ui.github.io/gbt7714-lint/).
+
+## 直接检查 Word 论文
+
+1. 打开网页，选「文献格式」或「[正文序号](https://hc-ui.github.io/gbt7714-lint/#cite)」。两种模式各自保留当前页的输入。
+2. 拖入文件，检查提取范围。「文献格式」从单独成段的“参考文献”或 “References” 等标题开始，到可识别的致谢、附录等标题为止。纯文本模式请直接提供文献列表。
+3. 点击问题行定位原文。修复后对照结果，再复制或下载 `.txt`。工具不会回写 Word 排版。
+
+正文序号核对需要能读到 `[1]` 等编号。若使用 Word 自动编号，建议复制带编号的全文再核对。读取范围含正文段落和表格，跳过已删除的修订、文本框、页眉页脚和脚注。网页单个文件及解压后的正文 XML 各限 32 MiB。首次打开网页需联网加载运行时，文档在本地解析。
 
 ## 为什么需要它
 
@@ -38,6 +46,13 @@ pip install git+https://github.com/hc-ui/gbt7714-lint.git
 ## 使用
 
 ```bash
+# 同一篇 Word 论文分别检查文献格式和正文序号
+gbt7714-lint 论文.docx
+zh-cite-check 论文.docx
+
+# 仅修文献末尾缺失的句点，保留其余规则对应的写法
+gbt7714-lint 论文.docx --select W109 --fix -o 文献.txt
+
 # 检查（从 Word 复制参考文献，存成 refs.txt）
 gbt7714-lint refs.txt
 
@@ -125,7 +140,7 @@ zh-cite-check thesis.md --json   # 机器可读输出
 | W111 | 警告 | 文献类型标识前有多余空格（"标题 [J]"应为"标题[J]"） | ✓ |
 | W112 | 警告 | 著者之间用顿号"、"分隔（标准规定用逗号；题名中的顿号不受影响） | ✓ |
 
-用 `--ignore W104,W108` 屏蔽规则，或 `--select W101` 只检查特定规则。
+用 `--ignore W104,W108` 屏蔽规则，或 `--select W101` 只检查特定规则。与 `--fix` 同用时，选择范围也适用于实际修复。两者同时指定时，忽略的规则优先。
 
 ## 关于全角与半角标点
 

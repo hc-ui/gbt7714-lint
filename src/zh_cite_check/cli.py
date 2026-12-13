@@ -58,6 +58,11 @@ def _read_input(path_arg: str) -> tuple[str, str]:
         data = sys.stdin.buffer.read()
         return _decode(data), "-"
     path = Path(path_arg)
+    if path.suffix.lower() == ".docx":
+        from .word import read_docx
+        return read_docx(path), str(path)
+    if path.suffix.lower() in {".doc", ".docm"}:
+        raise ValueError("请先将 Word 文档另存为 .docx")
     return _decode(path.read_bytes()), str(path)
 
 
@@ -80,7 +85,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "input",
         nargs="?",
-        help="论文文本文件路径（Markdown / 纯文本），使用 - 从标准输入读取",
+        help="论文文件路径（.docx / Markdown / 纯文本），使用 - 从标准输入读取",
     )
     parser.add_argument(
         "--clip",
@@ -100,7 +105,7 @@ def main(argv: list[str] | None = None) -> int:
     elif args.input:
         try:
             text, source_name = _read_input(args.input)
-        except OSError as exc:
+        except (OSError, ValueError) as exc:
             print(f"无法读取输入：{exc}", file=sys.stderr)
             return 2
     else:

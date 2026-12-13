@@ -87,7 +87,7 @@ _HEADING_RE = re.compile(
     (?:[（(]?\s*[一二三四五六七八九十0-9]+\s*[）)]\s*)?
     (?:第\s*[一二三四五六七八九十百零〇0-9]+\s*[章节節篇]\s*)?
     (?:\*{1,2}|_{1,2})?
-    (参考文献|参考书目|引用文献|参考资料|References|Bibliography|Works\s+Cited)
+    (参\s*考\s*文\s*献|参\s*考\s*书\s*目|引\s*用\s*文\s*献|参考资料|References|Bibliography|Works\s+Cited)
     (?:\*{1,2}|_{1,2})?
     \s*[:：]?
     (?:\s*\{\#[^}]+\})?
@@ -101,7 +101,7 @@ _STOP_HEADING_RE = re.compile(
     ^\s{0,3}
     (?:\#{1,6}\s+)?
     (?:\*{1,2}|_{1,2})?
-    (致谢|謝誌|鸣谢|鳴謝|附录|附錄|Acknowledgements?|Acknowledgments?|
+    (致\s*谢|謝誌|鸣谢|鳴謝|附\s*[录錄](?:[A-Z]|\d+)?|Acknowledgements?|Acknowledgments?|
      Appendix|Appendices|攻读学位期间|发表的学术论文|作者简介)
     \b
     """,

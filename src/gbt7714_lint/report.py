@@ -12,7 +12,7 @@ _SEVERITY_TAG = {"error": "错误", "warning": "警告"}
 def render_text(result: LintResult, source_name: str = "<stdin>") -> str:
     lines = [f"检查 {source_name}：共 {len(result.entries)} 条参考文献"]
     if not result.issues:
-        lines.append("未发现问题，符合 GB/T 7714—2025。")
+        lines.append("本次检查未发现问题。" if result.entries else "没有识别到参考文献条目，请核对输入。")
         return "\n".join(lines)
 
     for issue in result.issues:

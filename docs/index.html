@@ -54,6 +54,13 @@
     box-shadow: 0 1px 2px rgba(16,24,40,.04);
   }
   .card h2 { font-size: 15px; margin: 0 0 12px; color: var(--muted); font-weight: 600; text-transform: none; }
+  .file-tools { display:flex; gap: 8px 12px; align-items:center; flex-wrap:wrap; margin-bottom:12px; }
+  .file-tools button { padding: 7px 12px; color: var(--accent); border-color: #bfd2fc; background: var(--accent-soft); }
+  .file-tools span { font-size: 12px; color: var(--muted); }
+  .file-note { margin: -2px 0 10px; font-size: 13px; overflow-wrap: anywhere; color: var(--ok); }
+  .file-note:empty { display:none; }
+  .file-note.error { color: var(--error); }
+  #input.drag { border-color:var(--accent); background:var(--accent-soft); }
   textarea {
     width: 100%;
     min-height: 320px;
@@ -160,7 +167,7 @@
     </div>
   </header>
   <p class="tagline">
-    按 <b>GB/T 7714—2025</b> 检查文献格式，或对照正文找出漏引、跳号和重复编号。文本只在浏览器内处理。
+    导入 Word 或粘贴文本，按 <b>GB/T 7714—2025</b> 检查文献格式，或找出错引、跳号和重复编号。文件只在浏览器内读取。
   </p>
 
   <div class="modes" role="group" aria-label="检查类型">
@@ -170,6 +177,12 @@
   <div class="grid">
     <div class="card">
       <h2 id="inputHeading">参考文献列表（每行一条，支持 [1] 编号）</h2>
+      <div class="file-tools">
+        <button type="button" id="btnImport" disabled>从文件导入</button>
+        <input type="file" id="file" hidden accept=".docx,.txt,.md">
+        <span>可拖入 .docx、.txt、.md</span>
+      </div>
+      <div id="fileNote" class="file-note" role="status"></div>
       <textarea id="input" spellcheck="false" aria-labelledby="inputHeading"></textarea>
       <div class="btns">
         <button type="button" id="btnLint" class="primary" disabled>检查格式</button>
@@ -189,6 +202,7 @@
         <textarea id="fixedOut" readonly spellcheck="false" aria-labelledby="fixedHeading"></textarea>
         <div class="btns">
           <button type="button" id="btnCopy">复制修复结果</button>
+          <button type="button" id="btnDownload">下载 .txt</button>
         </div>
       </div>
     </div>
@@ -220,7 +234,9 @@ const SAMPLE = `参考文献
 
 const $ = id => document.getElementById(id);
 const statusEl = $("status"), issuesEl = $("issues"), summaryEl = $("summary");
-let pyLint = null, pyFix = null, pyCite = null;
+let pyLint = null, pyFix = null, pyCite = null, pyWord = null;
+let importId = 0;
+const fileNotes = { format: "", cite: "" };
 const samples = {
   format: SAMPLE,
   cite: `已有研究提出了两种识别方法[1,3]。
@@ -243,6 +259,8 @@ function selectMode(next) {
   $("btnLint").textContent = cite ? "核对序号" : "检查格式";
   $("btnFix").hidden = cite;
   $("input").value = drafts[mode];
+  importId++;
+  setNote(fileNotes[mode]);
   resetResults();
 }
 function syncMode() { selectMode(location.hash === "#cite" ? "cite" : "format"); }
@@ -250,9 +268,73 @@ $("formatMode").onclick = () => { location.hash = "format"; };
 $("citeMode").onclick = () => { location.hash = "cite"; };
 window.addEventListener("hashchange", syncMode);
 syncMode();
-$("input").oninput = resetResults;
-$("btnSample").onclick = () => { $("input").value = samples[mode]; resetResults(); };
-$("btnClear").onclick = () => { $("input").value = ""; resetResults(); };
+function edited() {
+  importId++;
+  fileNotes[mode] = "";
+  setNote("");
+  resetResults();
+}
+$("input").oninput = edited;
+$("btnSample").onclick = () => { $("input").value = samples[mode]; edited(); };
+$("btnClear").onclick = () => { $("input").value = ""; edited(); };
+
+function setNote(text, error = false) {
+  $("fileNote").classList.toggle("error", error);
+  $("fileNote").textContent = text;
+}
+async function importFile(file) {
+  if (!file) return;
+  const id = ++importId;
+  if (!pyWord) return setNote("检查引擎还在加载，请稍后再导入。", true);
+  if (!/\.(docx|txt|md)$/i.test(file.name)) return setNote("请使用 .docx、.txt 或 .md 文件。", true);
+  if (file.size > 32 * 1024 * 1024) return setNote("文件超过 32 MiB，请直接粘贴所需文本。", true);
+  setNote("正在本机读取…");
+  try {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (id !== importId) return;
+    const word = /\.docx$/i.test(file.name);
+    let content;
+    if (word) {
+      const result = JSON.parse(pyWord(bytes, mode === "format"));
+      if (result.error) return setNote(result.error, true);
+      content = result.text;
+    } else {
+      try { content = new TextDecoder("utf-8", { fatal:true }).decode(bytes); }
+      catch { content = new TextDecoder("gb18030", { fatal:true }).decode(bytes); }
+    }
+    if (!content.trim() || content.includes("\0")) return setNote("未读到有效文本，请检查文件。", true);
+    const previous = $("input").value;
+    if (previous.trim() && previous !== samples[mode] && previous !== content &&
+        !confirm("导入将替换当前输入，继续吗？")) return setNote(fileNotes[mode]);
+    $("input").value = content;
+    const section = word ? (mode === "format" ? "文献列表" : "正文和文献列表") : "文本";
+    fileNotes[mode] = file.name + " · 已提取" + section + "，请核对后检查";
+    setNote(fileNotes[mode]);
+    resetResults();
+  } catch {
+    if (id === importId) setNote("读取失败，原输入已保留。请检查文件或改用粘贴。", true);
+  }
+}
+$("btnImport").onclick = () => $("file").click();
+$("file").onchange = e => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  importFile(file);
+};
+$("input").ondragover = e => {
+  if (e.dataTransfer.types.includes("Files")) {
+    e.preventDefault();
+    $("input").classList.add("drag");
+  }
+};
+$("input").ondragleave = () => $("input").classList.remove("drag");
+$("input").ondrop = e => {
+  $("input").classList.remove("drag");
+  if (!e.dataTransfer.files.length) return;
+  e.preventDefault();
+  if (e.dataTransfer.files.length !== 1) return setNote("请一次导入一个文件。", true);
+  importFile(e.dataTransfer.files[0]);
+};
 
 function setStatus(text, cls) { statusEl.textContent = text; statusEl.className = "status" + (cls ? " " + cls : ""); }
 function esc(s) { return s.replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
@@ -312,6 +394,14 @@ async function boot() {
 import json
 from gbt7714_lint import lint_text, fix_text, __version__
 from zh_cite_check import check_text
+from zh_cite_check.word import read_docx
+
+def word_json(data, references_only):
+    try:
+        result = {"text": read_docx(bytes(data.to_py()), references_only=references_only)}
+    except (ValueError, OSError) as exc:
+        result = {"error": str(exc)}
+    return json.dumps(result, ensure_ascii=False)
 
 def cite_json(text):
     r = check_text(text)
@@ -338,6 +428,8 @@ def fix_json(text):
   pyLint = py.globals.get("lint_json");
   pyFix = py.globals.get("fix_json");
   pyCite = py.globals.get("cite_json");
+  pyWord = py.globals.get("word_json");
+  $("btnImport").disabled = false;
   const version = py.runPython("__version__");
   $("btnLint").disabled = false;
   $("btnFix").disabled = false;
@@ -411,6 +503,11 @@ $("btnFix").onclick = () => {
   if (!text.trim()) { resetResults(); return; }
   const data = JSON.parse(pyFix(text));
   renderSummary(data);
+  if (!data.entries) {
+    $("fixedWrap").style.display = "none";
+    renderIssues(data, issuesEl);
+    return;
+  }
   if (data.issues.length) {
     issuesEl.innerHTML = '<div class="placeholder" style="padding:8px 0 12px;text-align:left">以下问题无法自动修复，需人工核对：</div>';
     const div = document.createElement("div");
@@ -424,15 +521,26 @@ $("btnFix").onclick = () => {
   if (window.innerWidth < 960) $("resultHeading").scrollIntoView({ block: "start" });
 };
 
+$("btnDownload").onclick = () => {
+  const url = URL.createObjectURL(new Blob([$("fixedOut").value], { type:"text/plain;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "参考文献-修复版.txt";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+};
+
 $("btnCopy").onclick = async () => {
+  let copied = false;
   try {
     await navigator.clipboard.writeText($("fixedOut").value);
-    $("btnCopy").textContent = "已复制";
-    setTimeout(() => { $("btnCopy").textContent = "复制修复结果"; }, 1500);
+    copied = true;
   } catch {
     $("fixedOut").select();
-    document.execCommand("copy");
+    try { copied = document.execCommand("copy"); } catch { /* Keep the text selected. */ }
   }
+  $("btnCopy").textContent = copied ? "已复制" : "已选中，请手动复制";
+  setTimeout(() => { $("btnCopy").textContent = "复制修复结果"; }, 1800);
 };
 
 boot().catch(e => {

@@ -752,36 +752,21 @@ ENTRY_CHECKS: list[Callable] = [
     _with_config(check_trailing_period),
 ]
 
-# Applied in order; punctuation first so later rules see normalised text
-ENTRY_FIXES: list[Callable] = [
-    fix_fullwidth_punct,
-    fix_ideographic_comma,
-    _with_config(fix_space_before_type),
-    _with_config(fix_type_case),
-    _with_config(fix_surname_case),
-    fix_et_al_role,
-    _with_config(fix_author_count),
-    _with_config(fix_etal_language),
-    fix_date_format,
-    _with_config(fix_cited_date),
-    _with_config(fix_trailing_period),
-]
-
-# Which fix repairs which rule. Used to verify that a rule's advertised
-# replacement is what its own fix produces.
+# Insertion order is the fix pipeline. Punctuation runs before dependent rules.
 RULE_FIXES: dict = {
+    "W107": fix_fullwidth_punct,
+    "W112": fix_ideographic_comma,
+    "W111": _with_config(fix_space_before_type),
     "E002": _with_config(fix_type_case),
     "W101": _with_config(fix_surname_case),
     "W102": fix_et_al_role,
-    "W103": _with_config(fix_cited_date),
     "W105": _with_config(fix_author_count),
-    "W106": fix_date_format,
-    "W107": fix_fullwidth_punct,
-    "W109": _with_config(fix_trailing_period),
     "W110": _with_config(fix_etal_language),
-    "W111": _with_config(fix_space_before_type),
-    "W112": fix_ideographic_comma,
+    "W106": fix_date_format,
+    "W103": _with_config(fix_cited_date),
+    "W109": _with_config(fix_trailing_period),
 }
+ENTRY_FIXES: list[Callable] = list(RULE_FIXES.values())
 
 ALL_RULE_IDS = (
     "E001", "E002",

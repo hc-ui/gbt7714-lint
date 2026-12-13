@@ -59,6 +59,11 @@ def _read_input(path_arg: str) -> tuple[str, str]:
             return _decode(buffer.read()), "<stdin>"
         return sys.stdin.read(), "<stdin>"
     path = Path(path_arg)
+    if path.suffix.lower() == ".docx":
+        from zh_cite_check.word import read_docx
+        return read_docx(path, references_only=True), str(path)
+    if path.suffix.lower() in {".doc", ".docm"}:
+        raise ValueError("请先将 Word 文档另存为 .docx")
     return _decode(path.read_bytes()), str(path)
 
 
@@ -75,6 +80,8 @@ def _write_fixed(text: str) -> None:
 
 def _parse_rule_list(raw: str, option: str) -> set:
     rules = {r.strip().upper() for r in raw.split(",") if r.strip()}
+    if not rules:
+        raise argparse.ArgumentTypeError(f"{option} 需要至少一条规则")
     unknown = rules - set(ALL_RULE_IDS)
     if unknown:
         raise argparse.ArgumentTypeError(
@@ -111,7 +118,7 @@ def main(argv: list[str] | None = None) -> int:
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    parser.add_argument("input", nargs="?", help="参考文献文本文件路径，使用 - 从标准输入读取")
+    parser.add_argument("input", nargs="?", help="文献文本或带独立参考文献标题的 .docx，使用 - 从标准输入读取")
     parser.add_argument("--clip", action="store_true", help="从系统剪贴板读取")
     parser.add_argument("--fix", action="store_true", help="自动修复可修复的问题")
     parser.add_argument("-o", "--output", help="修复结果输出到该文件")
@@ -126,8 +133,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
-        ignore = _parse_rule_list(args.ignore, "--ignore") if args.ignore else set()
-        select = _parse_rule_list(args.select, "--select") if args.select else set()
+        ignore = _parse_rule_list(args.ignore, "--ignore") if args.ignore is not None else set()
+        select = _parse_rule_list(args.select, "--select") if args.select is not None else set()
     except argparse.ArgumentTypeError as exc:
         parser.error(str(exc))
 
@@ -140,7 +147,7 @@ def main(argv: list[str] | None = None) -> int:
     elif args.input:
         try:
             text, source_name = _read_input(args.input)
-        except OSError as exc:
+        except (OSError, ValueError) as exc:
             print(f"无法读取输入：{exc}", file=sys.stderr)
             return 2
     else:
@@ -153,13 +160,25 @@ def main(argv: list[str] | None = None) -> int:
     config = Config(punct=args.punct)
 
     if args.fix:
-        fixed, remaining = fix_text(text, config)
+        enabled = (select or set(ALL_RULE_IDS)) - ignore if select or ignore else None
+        fixed, remaining = fix_text(text, config, fix_rules=enabled)
         remaining = _filter_issues(remaining, ignore, select)
         if args.output:
             out = Path(args.output)
+            if out.suffix.lower() in {".docx", ".doc", ".docm"}:
+                print("修复结果是纯文本，请将输出文件名改为 .txt，原 Word 文档保持不变。", file=sys.stderr)
+                return 2
             try:
+                if args.input and args.input != "-" and not args.clip:
+                    source = Path(args.input)
+                    target = out.resolve()
+                    if source.suffix.lower() == ".docx" and (
+                        target == source.resolve() or (target.exists() and source.samefile(target))
+                    ):
+                        print("输出指向原 Word 文档，请另选纯文本文件。", file=sys.stderr)
+                        return 2
                 out.parent.mkdir(parents=True, exist_ok=True)
-                out.write_text(fixed, encoding="utf-8")
+                out.write_bytes(fixed.encode("utf-8"))
             except OSError as exc:
                 print(f"无法写入输出：{exc}", file=sys.stderr)
                 return 2

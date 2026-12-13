@@ -24,6 +24,8 @@ import sys
 sys.path.insert(0, sys.argv[1])
 from gbt7714_lint import lint_text, fix_text
 from zh_cite_check import check_text
+from zh_cite_check.word import read_docx
+assert callable(read_docx)
 assert len(lint_text('[1] Example[J].').entries) == 1
 assert fix_text('[1] Example[J].')[0]
 assert check_text('Text[1].\\nReferences\\n[1] Example[J].').cited == [1]
