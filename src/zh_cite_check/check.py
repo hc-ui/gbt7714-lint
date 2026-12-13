@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import json
 import re
+from bisect import bisect_right
+from collections import Counter
 from dataclasses import asdict, dataclass, field
 from typing import List, Optional, Sequence, Tuple
 
@@ -126,11 +128,8 @@ _BRACKET_RE = re.compile(r"[\[［【〔]([^\[［【〔\]］】〕]{0,80})[\]］�
 
 _FENCE_RE = re.compile(r"^(`{3,}|~{3,})")
 _INLINE_CODE_RE = re.compile(r"`[^`\n]+`")
-_MD_LINK_RE = re.compile(
-    r"!?\[(?:[^\]]|\n)*?\]\([^)]*\)",
-    re.MULTILINE,
-)
-_MD_DEF_RE = re.compile(r"^\s*\[[^\]]+\]:\s+\S", re.MULTILINE)
+_MD_LINK_RE = re.compile(r"!?\[[^\[\]]*\]\([^)]*\)")
+_MD_DEF_RE = re.compile(r"^[ \t]*\[[^\[\]\n]+\]:[ \t]+\S+", re.MULTILINE)
 
 _MAX_CITE = 999
 
@@ -141,10 +140,9 @@ def _norm(s: str) -> str:
     return s.translate(_FW_TABLE)
 
 
-def _mask_keep_newlines(text: str, start: int, end: int) -> str:
-    chunk = text[start:end]
-    masked = "".join("\n" if ch == "\n" else " " for ch in chunk)
-    return text[:start] + masked + text[end:]
+def _blank(text: str) -> str:
+    """Preserve source offsets, including the opening fence and line endings."""
+    return "\n".join(" " * len(line) for line in text.split("\n"))
 
 
 def _mask_fenced_code(text: str) -> str:
@@ -155,39 +153,26 @@ def _mask_fenced_code(text: str) -> str:
         stripped = line.lstrip()
         m = _FENCE_RE.match(stripped)
         if fence is None:
-            if m:
-                fence = m.group(1)[0]
-                out.append("\n" if line.endswith("\n") else "")
-            else:
+            if not m:
                 out.append(line)
-        else:
-            out.append("".join("\n" if c == "\n" else " " for c in line))
-            if m and m.group(1)[0] == fence:
-                fence = None
+                continue
+            fence = m.group(1)
+        elif m and m.group(1).startswith(fence) and not stripped[m.end():].strip():
+            fence = None
+        out.append(_blank(line))
     return "".join(out)
 
 
 def _mask_matches(text: str, pattern: re.Pattern) -> str:
-    for m in reversed(list(pattern.finditer(text))):
-        text = _mask_keep_newlines(text, m.start(), m.end())
-    return text
+    return pattern.sub(lambda m: _blank(m.group()), text)
 
 
 def _mask_non_cite_noise(text: str) -> str:
     """Blank out markdown constructs that are not in-text citations."""
-    text = _mask_fenced_code(text)
     text = _mask_matches(text, _MD_LINK_RE)
     text = _mask_matches(text, _MD_DEF_RE)
     text = _mask_matches(text, _INLINE_CODE_RE)
     return text
-
-
-def _line_col(text: str, index: int) -> Tuple[int, int]:
-    """1-based line and column for a 0-based string index."""
-    line = text.count("\n", 0, index) + 1
-    last_nl = text.rfind("\n", 0, index)
-    col = index + 1 if last_nl < 0 else index - last_nl
-    return line, col
 
 
 def _looks_like_heading(line: str) -> bool:
@@ -197,6 +182,8 @@ def _looks_like_heading(line: str) -> bool:
 def _bib_start_num(line: str) -> Optional[Tuple[int, int]]:
     """If *line* opens a bibliography item, return (number, column)."""
     raw = line.rstrip("\n")
+    if _MD_LINK_RE.match(raw.lstrip()) or _MD_DEF_RE.match(raw):
+        return None
     m = _BIB_BRACKET_RE.match(raw)
     if m:
         return int(m.group(2)), len(m.group(1)) + 1
@@ -357,6 +344,7 @@ class _Cite:
 def _extract_citations(body: str) -> List[_Cite]:
     """Collect numeric square-bracket citations from the paper body."""
     masked = _mask_non_cite_noise(body)
+    line_starts = [0] + [m.end() for m in re.finditer("\n", body)]
     cites: List[_Cite] = []
     prev_end = -1
     prev_was_non_cite = False
@@ -374,7 +362,8 @@ def _extract_citations(body: str) -> List[_Cite]:
             prev_end = m.end()
             prev_was_non_cite = False
             continue
-        line, col = _line_col(body, m.start())
+        line = bisect_right(line_starts, m.start())
+        col = m.start() - line_starts[line - 1] + 1
         raw = body[m.start() : m.end()]
         cites.append(_Cite(tuple(nums), line, col, raw))
         prev_end = m.end()
@@ -389,6 +378,8 @@ def check_text(text: str, source: str = "") -> CheckResult:
     if text.startswith("\ufeff"):
         text = text[1:]
     text = text.replace("\r\n", "\n").replace("\r", "\n")
+    # Exclude example headings and numbered lists before locating the bibliography.
+    text = _mask_fenced_code(text)
     lines = text.split("\n")
 
     start, end, heading_found = _locate_bibliography(lines)
@@ -462,7 +453,7 @@ def check_text(text: str, source: str = "") -> CheckResult:
         unique_sorted = sorted(set(bib_nums))
         expected = list(range(1, unique_sorted[-1] + 1))
         missing = [k for k in expected if k not in bib_set]
-        dupes = sorted({k for k in bib_nums if bib_nums.count(k) > 1})
+        dupes = sorted(k for k, count in Counter(bib_nums).items() if count > 1)
         parts: List[str] = []
         shown = "、".join(f"[{k}]" for k in bib_nums)
         if unique_sorted != expected or dupes or bib_nums != unique_sorted:

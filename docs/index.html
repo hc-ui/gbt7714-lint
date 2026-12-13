@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>GB/T 7714—2025 参考文献格式在线检查 | gbt7714-lint</title>
-<meta name="description" content="免费在线检查参考文献是否符合 GB/T 7714—2025 新国标：粘贴论文参考文献列表，逐条指出格式问题并一键自动修复。纯浏览器本地运行，内容不会上传。">
+<title>参考文献格式检查与正文序号核对 | gbt7714-lint</title>
+<meta name="description" content="按 GB/T 7714—2025 检查和修复参考文献格式，核对正文引用与文末编号，点击行号定位问题。文本在浏览器内处理。">
 <meta property="og:title" content="GB/T 7714—2025 参考文献格式在线检查">
 <meta property="og:description" content="粘贴参考文献列表，一键找出不符合 2025 新国标的地方并自动修复。免安装，数据不出浏览器。">
 <meta property="og:url" content="https://hc-ui.github.io/gbt7714-lint/">
@@ -39,13 +39,14 @@
   header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px 16px; margin-bottom: 6px; }
   h1 { font-size: 26px; margin: 0; letter-spacing: .3px; }
   .gh-link { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 14px; }
-  .gh-link a { color: var(--accent); text-decoration: none; font-weight: 600; }
+  .gh-link a { color: var(--accent); text-decoration: none; font-weight: 600; white-space: nowrap; }
   .gh-link a:hover { text-decoration: underline; }
   .tagline { color: var(--muted); font-size: 15px; margin: 0 0 22px; }
   .tagline b { color: var(--ink); font-weight: 600; }
   .grid { display: grid; grid-template-columns: 1fr; gap: 20px; }
   @media (min-width: 960px) { .grid { grid-template-columns: 1fr 1fr; align-items: start; } }
   .card {
+    min-width: 0;
     background: var(--card);
     border: 1px solid var(--line);
     border-radius: 14px;
@@ -83,6 +84,11 @@
   button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
   button.primary:hover:not(:disabled) { background: #1e40af; color: #fff; }
   button:disabled { opacity: .45; cursor: not-allowed; }
+  .modes { display: inline-flex; padding: 4px; gap: 4px; background: var(--line); border-radius: 12px; margin-bottom: 16px; }
+  .modes button { background: transparent; border-color: transparent; color: var(--muted); padding: 7px 14px; }
+  .modes button[aria-pressed="true"] { background: var(--card); color: var(--accent); box-shadow: 0 1px 4px #10182818; }
+  .jump { padding: 0; border: 0; background: transparent; color: var(--accent); font-size: inherit; text-decoration: underline; }
+  .issue, footer { overflow-wrap: anywhere; }
   button:focus-visible, textarea:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
@@ -134,22 +140,33 @@
   footer a:hover { text-decoration: underline; }
   footer .links { display: flex; flex-wrap: wrap; gap: 6px 22px; margin-bottom: 10px; }
   code.inline { font-family: var(--mono); background: #eef1f5; padding: 1px 6px; border-radius: 5px; font-size: 12.5px; }
+  @media (max-width: 520px) {
+    .wrap { padding: 18px 12px 32px; }
+    h1 { font-size: 20px; }
+    .tagline { margin-bottom: 14px; font-size: 14px; }
+    .card { padding: 14px; }
+    textarea { min-height: 240px; font-size: 16px; }
+    .btns { gap: 8px; }
+    .btns button { flex: 1 0 auto; padding: 10px; }
+  }
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
-    <h1>GB/T 7714—2025 参考文献格式检查</h1>
+    <h1>论文参考文献检查</h1>
     <div class="gh-link">
       <a href="https://github.com/hc-ui/gbt7714-lint" target="_blank" rel="noopener">GitHub 源码</a>
-      <a href="https://github.com/hc-ui/gbt7714-lint" target="_blank" rel="noopener"><img src="https://img.shields.io/github/stars/hc-ui/gbt7714-lint?style=social" alt="GitHub stars" height="20"></a>
     </div>
   </header>
   <p class="tagline">
-    粘贴论文参考文献列表，逐条找出不符合 <b>2026 年 7 月 1 日实施的新国标</b> 的格式问题，并一键自动修复。
-    <b>纯浏览器本地运行</b>，内容不会上传到任何服务器。
+    按 <b>GB/T 7714—2025</b> 检查文献格式，或对照正文找出漏引、跳号和重复编号。文本只在浏览器内处理。
   </p>
 
+  <div class="modes" role="group" aria-label="检查类型">
+    <button type="button" id="formatMode" aria-pressed="true">文献格式</button>
+    <button type="button" id="citeMode" aria-pressed="false">正文序号</button>
+  </div>
   <div class="grid">
     <div class="card">
       <h2 id="inputHeading">参考文献列表（每行一条，支持 [1] 编号）</h2>
@@ -203,17 +220,46 @@ const SAMPLE = `参考文献
 
 const $ = id => document.getElementById(id);
 const statusEl = $("status"), issuesEl = $("issues"), summaryEl = $("summary");
-let pyLint = null, pyFix = null;
+let pyLint = null, pyFix = null, pyCite = null;
+const samples = {
+  format: SAMPLE,
+  cite: `已有研究提出了两种识别方法[1,3]。
+后续研究验证了其中一种方法[1]。
 
-$("input").value = SAMPLE;
-$("btnSample").onclick = () => { $("input").value = SAMPLE; };
+参考文献
+[1] 张三. 图像识别方法研究[J]. 计算机学报, 2023, 46(1): 1-8.
+[2] 李四. 机器学习导论[M]. 北京: 科学出版社, 2020.`
+};
+const drafts = { ...samples };
+let mode;
+function selectMode(next) {
+  if (mode === next) return;
+  if (mode) drafts[mode] = $("input").value;
+  mode = next;
+  const cite = mode === "cite";
+  $("formatMode").setAttribute("aria-pressed", String(!cite));
+  $("citeMode").setAttribute("aria-pressed", String(cite));
+  $("inputHeading").textContent = cite ? "请一起粘贴正文、参考文献标题和编号列表" : "参考文献列表（每行一条，支持 [1] 编号）";
+  $("btnLint").textContent = cite ? "核对序号" : "检查格式";
+  $("btnFix").hidden = cite;
+  $("input").value = drafts[mode];
+  resetResults();
+}
+function syncMode() { selectMode(location.hash === "#cite" ? "cite" : "format"); }
+$("formatMode").onclick = () => { location.hash = "format"; };
+$("citeMode").onclick = () => { location.hash = "cite"; };
+window.addEventListener("hashchange", syncMode);
+syncMode();
+$("input").oninput = resetResults;
+$("btnSample").onclick = () => { $("input").value = samples[mode]; resetResults(); };
 $("btnClear").onclick = () => { $("input").value = ""; resetResults(); };
 
 function setStatus(text, cls) { statusEl.textContent = text; statusEl.className = "status" + (cls ? " " + cls : ""); }
 function esc(s) { return s.replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
 function resetResults() {
   summaryEl.innerHTML = "";
-  issuesEl.innerHTML = '<div class="placeholder">点击「检查格式」开始。</div>';
+  issuesEl.innerHTML = '<div class="placeholder">点击「' + $("btnLint").textContent + '」开始。</div>';
+  $("fixedOut").value = "";
   $("fixedWrap").style.display = "none";
 }
 
@@ -244,16 +290,32 @@ async function boot() {
   if (!py) throw lastErr || new Error("Pyodide 加载失败");
 
   setStatus("正在加载检查引擎…");
-  const manifest = await (await fetch("pkg/manifest.json")).json();
-  py.FS.mkdirTree("/home/pyodide/gbt7714_lint");
-  await Promise.all(manifest.files.map(async f => {
-    const code = await (await fetch("pkg/gbt7714_lint/" + f)).text();
-    py.FS.writeFile("/home/pyodide/gbt7714_lint/" + f, code);
-  }));
+  async function readAsset(path) {
+    const response = await fetch("pkg/" + path, { cache: "no-cache" });
+    if (!response.ok) throw new Error(path + " HTTP " + response.status);
+    return response.text();
+  }
+  const manifest = JSON.parse(await readAsset("manifest.json"));
+  async function loadPackage(name, files) {
+    const root = "/home/pyodide/" + name;
+    py.FS.mkdirTree(root);
+    await Promise.all(files.map(async f => {
+      py.FS.writeFile(root + "/" + f, await readAsset(name + "/" + f));
+    }));
+  }
+  await Promise.all([
+    loadPackage("gbt7714_lint", manifest.files),
+    loadPackage("zh_cite_check", manifest.cite_files),
+  ]);
 
   py.runPython(`
 import json
 from gbt7714_lint import lint_text, fix_text, __version__
+from zh_cite_check import check_text
+
+def cite_json(text):
+    r = check_text(text)
+    return json.dumps(r.to_dict(), ensure_ascii=False)
 
 def _result_dict(r):
     return {
@@ -275,15 +337,22 @@ def fix_json(text):
 `);
   pyLint = py.globals.get("lint_json");
   pyFix = py.globals.get("fix_json");
+  pyCite = py.globals.get("cite_json");
   const version = py.runPython("__version__");
   $("btnLint").disabled = false;
   $("btnFix").disabled = false;
-  setStatus(`就绪（引擎 gbt7714-lint v${version}，运行在你的浏览器里）`, "ready");
+  setStatus(`本地检查已就绪 · v${version}`, "ready");
 }
 
-function renderIssues(data, container) {
+function renderIssues(data, container, fixed = false) {
   if (!data.issues.length) {
-    container.innerHTML = '<div class="allgood">未发现问题，参考文献格式符合已实现的检查规则。</div>';
+    if (!data.entries) {
+      container.innerHTML = '<div class="placeholder">没有识别到参考文献，请检查粘贴内容和文末编号。</div>';
+      return;
+    }
+    container.innerHTML = mode === "cite"
+      ? '<div class="allgood">正文引用与文末编号一致。</div>'
+      : '<div class="allgood">未发现问题，参考文献格式符合已实现的检查规则。</div>';
     return;
   }
   container.innerHTML = data.issues.map(i => {
@@ -293,15 +362,30 @@ function renderIssues(data, container) {
     if (i.before !== undefined && i.after !== undefined) {
       diff = `<div class="diff"><span class="b">${esc(i.before)}</span> → <span class="a">${esc(i.after) || "（删除）"}</span></div>`;
     }
+    const jump = i.line ? `<button type="button" class="meta jump" data-line="${i.line}" data-target="${fixed ? 'fixedOut' : 'input'}">第 ${i.line} 行</button>` : "";
     return `<div class="issue ${sev}">
-      <span class="meta">${esc(i.entry)}</span><span class="rule">${esc(i.rule)}</span>${sevText}：${esc(i.message)}${i.fixable ? '<span class="fixtag">可自动修复</span>' : ""}${diff}
+      ${jump}<span class="meta">${esc(i.entry || "")}</span><span class="rule">${esc(i.rule || i.rule_id)}</span>${sevText}：${esc(i.message)}${i.fixable ? '<span class="fixtag">可自动修复</span>' : ""}${diff}
     </div>`;
   }).join("");
 }
 
+issuesEl.addEventListener("click", e => {
+  const button = e.target.closest(".jump");
+  if (!button) return;
+  const area = $(button.dataset.target);
+  const row = Number(button.dataset.line) - 1;
+  const lines = area.value.split("\n");
+  if (!lines[row]) return;
+  const start = lines.slice(0, row).reduce((n, s) => n + s.length + 1, 0);
+  area.focus();
+  area.setSelectionRange(start, start + lines[row].length);
+  area.scrollIntoView({ block: "nearest" });
+});
+
 function renderSummary(data) {
   summaryEl.innerHTML =
-    `<span class="chip">共 ${data.entries} 条</span>` +
+    (mode === "cite" ? `<span class="chip">正文 ${data.cited.length} 个编号</span>` : "") +
+    `<span class="chip">文献 ${data.entries} 条</span>` +
     `<span class="chip ${data.errors ? "err" : "ok"}">${data.errors} 个错误</span>` +
     `<span class="chip ${data.warnings ? "warn" : "ok"}">${data.warnings} 个警告</span>` +
     (data.fixable ? `<span class="chip ok">${data.fixable} 处可自动修复</span>` : "");
@@ -310,10 +394,16 @@ function renderSummary(data) {
 $("btnLint").onclick = () => {
   const text = $("input").value;
   if (!text.trim()) { resetResults(); return; }
-  const data = JSON.parse(pyLint(text));
+  const data = JSON.parse(mode === "cite" ? pyCite(text) : pyLint(text));
+  if (mode === "cite") {
+    data.entries = data.bibliography.length;
+    data.errors = data.error_count;
+    data.warnings = data.warning_count;
+  }
   $("fixedWrap").style.display = "none";
   renderSummary(data);
   renderIssues(data, issuesEl);
+  if (window.innerWidth < 960) $("resultHeading").scrollIntoView({ block: "start" });
 };
 
 $("btnFix").onclick = () => {
@@ -324,13 +414,14 @@ $("btnFix").onclick = () => {
   if (data.issues.length) {
     issuesEl.innerHTML = '<div class="placeholder" style="padding:8px 0 12px;text-align:left">以下问题无法自动修复，需人工核对：</div>';
     const div = document.createElement("div");
-    renderIssues(data, div);
+    renderIssues(data, div, true);
     issuesEl.appendChild(div);
   } else {
     issuesEl.innerHTML = '<div class="allgood">全部可修复问题已处理完毕。</div>';
   }
   $("fixedOut").value = data.fixed;
   $("fixedWrap").style.display = "block";
+  if (window.innerWidth < 960) $("resultHeading").scrollIntoView({ block: "start" });
 };
 
 $("btnCopy").onclick = async () => {

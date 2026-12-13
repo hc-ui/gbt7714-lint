@@ -92,6 +92,8 @@ fixed, remaining = fix_text(text)
 
 ## 正文序号检查：zh-cite-check
 
+直接打开[网页版的正文序号核对](https://hc-ui.github.io/gbt7714-lint/#cite)，把正文、参考文献标题和文末编号列表一起粘贴进去。点结果中的行号可以定位回原文。两种检查模式分别保留本次输入，刷新页面后清空。
+
 `gbt7714-lint` 管「这一条怎么著录」，`zh-cite-check` 管「正文和文献表是不是同一套编号」。交论文前两条一起跑。
 
 ```bash
